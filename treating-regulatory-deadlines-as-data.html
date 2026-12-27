@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treating regulatory deadlines as data: my schema</title>
+<meta name="description" content="How I store 221 regulatory deadlines: two date formats, the legal basis of each date, an optional end date, and what happens when a date moves.">
+<link rel="canonical" href="https://dmitrimihhailov1-creator.github.io/treating-regulatory-deadlines-as-data.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Treating regulatory deadlines as data: my schema">
+<meta property="og:description" content="How I store 221 regulatory deadlines: two date formats, the legal basis of each date, an optional end date, and what happens when a date moves.">
+<meta property="og:url" content="https://dmitrimihhailov1-creator.github.io/treating-regulatory-deadlines-as-data.html">
+<style>*{box-sizing:border-box}body{margin:0;font:18px/1.65 Georgia,"Times New Roman",serif;color:#1d1d1f;background:#fbfaf7}main,header,footer{max-width:42rem;margin:0 auto;padding:0 1.25rem}header{padding-top:2rem;font:600 1rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header a{color:inherit;text-decoration:none}h1{font:700 2rem/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:2rem 0 .5rem;letter-spacing:-.01em}h2{font:700 1.25rem/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:2.2rem 0 .5rem}p,ul{margin:0 0 1.1rem}li{margin:.35rem 0}a{color:#0b57b0}time,.by{font:.95rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#5c5c60}footer{padding:2rem 1.25rem 3rem;font:.95rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#5c5c60}@media (prefers-color-scheme:dark){body{background:#16171a;color:#e8e6e1}a{color:#8ab8ff}time,.by,footer{color:#a3a3a8}}pre{margin:0 0 1.1rem;padding:1rem;overflow-x:auto;background:#f0ede5;border-radius:6px}code{font:.88em/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}pre code{font-size:.82rem}@media (prefers-color-scheme:dark){pre{background:#222429}}</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Treating regulatory deadlines as data: my schema", "description": "How I store 221 regulatory deadlines: two date formats, the legal basis of each date, an optional end date, and what happens when a date moves.", "datePublished": "2026-12-27", "dateModified": "2026-12-27", "inLanguage": "en", "mainEntityOfPage": "https://dmitrimihhailov1-creator.github.io/treating-regulatory-deadlines-as-data.html", "author": {"@type": "Person", "name": "Dmitri Mihhailov", "jobTitle": "General Partner", "worksFor": {"@type": "Organization", "name": "Prifinance", "url": "https://prifinance.com/"}, "url": "https://prifinance.com/en/company/dmitri-mihhailov/", "sameAs": ["https://www.linkedin.com/in/dmitri-mihhailov-39bba7135"]}}</script>
+</head>
+<body>
+<header><a href="/">Dmitri Mihhailov: regulatory notes</a></header>
+<main>
+<article>
+<h1>Treating regulatory deadlines as data: my schema</h1>
+<p class="by">Dmitri Mihhailov · <time datetime="2026-12-27">27 December 2026</time></p>
+<p>Tracking regulatory change is important for fintech and other regulated firms. My calendar has 221 regulatory changes across 55 different jurisdictions between December 2026 and December 2028. Simply listing them chronologically would have been easier. It would also have been wrong in three ways, and each of them added something to the record.</p>
+<h2>The record</h2>
+<pre><code class="language-json">{
+  "date": "18 Jul 2028",
+  "iso": "2028-07-18",
+  "jur": "US",
+  "flag": "us",
+  "areas": ["crypto"],
+  "basis": "Law, calc.",
+  "basisKind": "law",
+  "text": "Digital-asset service providers may no longer offer or sell ...",
+  "who": "Exchanges, brokers, wallets and other digital-asset service providers",
+  "src": [
+    {
+      "label": "GENIUS Act (Public Law 119-27)",
+      "url": "https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm"
+    }
+  ]
+}</code></pre>
+<p><code>date</code> is intended for human beings, whereas <code>iso</code> is intended for sorting. Since there are three languages the calendar can be in, the former will change depending on the language, but the latter won’t. The <code>text</code> field is shortened here.</p>
+<h2>One date is not enough</h2>
+<p>Different kinds of companies in Switzerland have different deadlines, from three to six months after 1 October 2026, to declare their beneficial owners in a new federal register. (Companies where all beneficial owners are already listed in the commercial register have two years.) It would be awkward to pick one of these dates. If we picked the earliest, this item would look overdue although many companies would still have plenty of time; if we picked the latest, it wouldn’t stand out for the companies concerned by the earliest date. This can be solved with an optional <code>end</code> field: an item is only considered to be past if its <code>end</code>, or, failing that, its <code>iso</code>, is before today.</p>
+<pre><code class="language-js">const isPast = (it, today) =&gt; (it.end || it.iso) &lt; today</code></pre>
+<p>Since ISO dates can be compared as simple strings, this will work fine.</p>
+<h2>Where the date comes from</h2>
+<p><code>basis</code> distinguishes between a date which has been worked out, e.g. “two months after publication”, and one laid down in the text of a law. Of the dates so far entered, 103 have their basis in a law, 88 come from a regulator, 24 are calculated and 6 have some other qualification, e.g. “target date” or “rules in draft”.</p>
+<p>Computed dates should retain their source data. For example, the statute doesn’t actually name the day on which the restriction on digital-asset service providers kicks in; it just says three years after the date the GENIUS Act was enacted, which happened to be 18 July 2025.</p>
+<pre><code class="language-python">from datetime import date
+from dateutil.relativedelta import relativedelta
+
+enacted = date(2025, 7, 18)
+applies = enacted + relativedelta(years=3)   # 2028-07-18</code></pre>
+<p>Results of counting by days are even more troublesome, since there is no uniformity in the rule of computation in different countries. Example: a resolution on gambling advertising, published in Spain on 6 October 2026, was to take effect sixty days after its publication. The sixtieth day, reckoning from the day after that of publication, is 5 December, and this is the date given in the official gazette. If reckoned from the day of publication it would be 4 December. Note the rule as well as the result, with the date from which the time runs.</p>
+<h2>Dates move</h2>
+<p>In 17 cases out of 221 the text mentions that a duty or deadline has been suspended, delayed, extended or moved. Example: Verifactu, the Spanish rules on software used for issuing invoices. Previous deadline: 1 January 2027 for companies subject to corporate income tax and 1 July 2027 in other cases. Current deadline: 6 October 2028, as a result of the decree-law published on 25 November 2026. Note that this new deadline does not appear there as such: the text refers to the royal decree on e-invoicing, which sets the deadline at 24 months from the entry into force of a certain ministerial order, and that order entered into force on 6 October 2026.</p>
+<p>There could be a <code>history</code> array but I don’t think it’s necessary yet, since the JSON file can be diffed. What I don’t do is overwrite an entry, as this wouldn’t make clear that an event was once planned for a different date. I move the entry to the new date but make clear in the text which act changed the date and from what date. That act is also listed first in <code>src</code>.</p>
+<h2>What I would add next</h2>
+<p>Add a <code>rule</code> field for computed dates. It would store in machine-readable form the start event and the period, so that the due date can be recomputed if the start event changes. Also, mark entries due on weekends. There are 34 out of 221 entries where <code>iso</code> is a Saturday or Sunday. In practice the deadline will be the next or previous business day; it’s not always clear from the rule which.</p>
+<p>The <a href="https://prifinance.com/en/regulatory-calendar/">calendar page</a> is publicly available, and each item in it is connected with a link to the corresponding official publication.</p>
+<p><em>Dmitri Mihhailov is General Partner at <a href="https://prifinance.com/en/company/dmitri-mihhailov/">Prifinance</a>, an international law firm that obtains licences for payment, gambling, crypto and investment businesses.</em></p>
+<h2>Sources</h2>
+<ul><li><a href="https://www.transpareg.admin.ch/de/fragen-antworten">Swiss transparency register: questions and answers (German)</a></li>
+<li><a href="https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm">GENIUS Act (Public Law 119-27)</a></li>
+<li><a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-20745">BOE: DGOJ resolution of 18 September 2026</a></li>
+<li><a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-24446">BOE: Royal Decree-law 15/2025, the old Verifactu dates</a></li>
+<li><a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-24701">BOE: Royal Decree-law 43/2026, final provision one</a></li>
+<li><a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7295">BOE: Royal Decree 238/2026 on e-invoicing, final provision four</a></li>
+</ul>
+</article>
+</main>
+<footer>Dmitri Mihhailov, General Partner at the international law firm Prifinance.</footer>
+</body>
+</html>
